@@ -11,8 +11,10 @@ import { authMode, normalizeConfig, oauthTokensToConfig } from '../src/config.js
 const HOUR = 60 * 60 * 1000;
 
 // Fake token endpoint: hands out numbered token pairs, accepts only the latest
-// refresh token (SmartThings rotates them), records the requests.
-async function startFakeTokenServer({ status } = {}) {
+// refresh token (SmartThings rotates them), records the requests. `failures`
+// lists answers ({ status, body }) sent, in order, before the normal ones;
+// `expiresIn` replaces the expires_in of the answers.
+async function startFakeTokenServer({ status, failures = [], expiresIn = 86399 } = {}) {
   const requests = [];
   let issued = 0;
   let validRefreshToken = 'refresh-0';
@@ -24,6 +26,12 @@ async function startFakeTokenServer({ status } = {}) {
     req.on('end', () => {
       const params = Object.fromEntries(new URLSearchParams(body));
       requests.push({ url: req.url, auth: req.headers.authorization, params });
+      const failure = failures.shift();
+      if (failure) {
+        res.writeHead(failure.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(failure.body || {}));
+        return;
+      }
       const refused =
         status ||
         (params.grant_type === 'refresh_token' && params.refresh_token !== validRefreshToken)
@@ -44,7 +52,7 @@ async function startFakeTokenServer({ status } = {}) {
             access_token: `access-${issued}`,
             refresh_token: validRefreshToken,
             token_type: 'bearer',
-            expires_in: 86399,
+            expires_in: expiresIn,
           }),
         );
       }, 20);
@@ -273,4 +281,80 @@ test('OAuth2 wins over the Personal Access Token once connected', () => {
   });
   assert.equal(otherApp.oauthTokens, null);
   assert.equal(authMode(otherApp), 'pat');
+});
+
+test('a 400 other than invalid_grant is not taken as a revocation', async (t) => {
+  const api = await startFakeTokenServer({
+    failures: [{ status: 400, body: { error: 'invalid_request' } }],
+  });
+  t.after(() => api.server.close());
+  const revoked = [];
+  const { session } = newSession(api.tokenUrl, {
+    tokens: { accessToken: 'access-0', refreshToken: 'refresh-0', expiresAt: 0 },
+    onRevoked: (err) => revoked.push(err),
+  });
+
+  await assert.rejects(
+    () => session.getAccessToken(),
+    (err) => err.status === 400 && !err.reauthorize,
+  );
+  // Not final: the next call refreshes again, and works.
+  assert.equal(await session.getAccessToken(), 'access-1');
+  assert.equal(revoked.length, 0);
+});
+
+test('a refresh failing with a server error is retried once', async (t) => {
+  const api = await startFakeTokenServer({ failures: [{ status: 503 }] });
+  t.after(() => api.server.close());
+  const { session, stored } = newSession(api.tokenUrl, {
+    tokens: { accessToken: 'access-0', refreshToken: 'refresh-0', expiresAt: 0 },
+    retryDelayMs: 1,
+  });
+
+  assert.equal(await session.getAccessToken(), 'access-1');
+  assert.equal(api.requests.length, 2);
+  assert.equal(stored.length, 1);
+});
+
+test('a missing expires_in falls back to 24 hours', async (t) => {
+  const api = await startFakeTokenServer({ expiresIn: null });
+  t.after(() => api.server.close());
+
+  const tokens = await exchangeCode(
+    { clientId: 'client', clientSecret: 'secret', code: 'the-code', redirectUri: 'https://r' },
+    { tokenUrl: api.tokenUrl, now: () => 1000 },
+  );
+
+  assert.equal(tokens.expiresAt, 1000 + 24 * HOUR);
+});
+
+test('refreshed tokens that could not be stored are stored again later', async (t) => {
+  const api = await startFakeTokenServer();
+  t.after(() => api.server.close());
+  const stored = [];
+  let gladysUp = false;
+  const { session } = newSession(api.tokenUrl, {
+    tokens: { accessToken: 'access-0', refreshToken: 'refresh-0', expiresAt: 0 },
+    onTokens: async (tokens) => {
+      if (!gladysUp) {
+        throw new Error('connect ECONNREFUSED');
+      }
+      stored.push(tokens);
+    },
+  });
+
+  // Gladys is restarting while the refresh runs: the new pair is still used.
+  assert.equal(await session.getAccessToken(), 'access-1');
+  assert.equal(session.unsavedTokens, true);
+  assert.equal(await session.storeTokens(), false);
+
+  // Gladys is back: the pair is stored, once.
+  gladysUp = true;
+  assert.equal(await session.storeTokens(), true);
+  assert.equal(await session.storeTokens(), true);
+  assert.deepEqual(
+    stored.map((tokens) => tokens.refreshToken),
+    ['refresh-1'],
+  );
+  assert.equal(session.unsavedTokens, false);
 });

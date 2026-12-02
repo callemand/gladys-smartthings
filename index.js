@@ -72,16 +72,27 @@ function connectToSmartThings() {
       session.clientSecret !== config.clientSecret
     ) {
       const { clientId } = config;
-      session = new OAuthSession({
+      // A refresh still in flight on a replaced session (new "Connect", new
+      // client secret) must neither store its tokens over the new ones nor
+      // report a revocation while the new session works.
+      const current = new OAuthSession({
         clientId,
         clientSecret: config.clientSecret,
         tokens: config.oauthTokens,
-        onTokens: (tokens) => gladys.setConfig(oauthTokensToConfig(clientId, tokens)),
+        onTokens: async (tokens) => {
+          if (session === current) {
+            await gladys.setConfig(oauthTokensToConfig(clientId, tokens));
+          }
+        },
         onRevoked: (err) => {
+          if (session !== current) {
+            return;
+          }
           logger.error('SmartThings refused the refresh token: click "Connect" again', err);
           reportConnectionError(err);
         },
       });
+      session = current;
     }
     smartthings.setOAuthSession(session);
     return true;
@@ -177,11 +188,13 @@ gladys.onOAuthCallback(async (_key, { code, state, redirectUri }) => {
     code,
     redirectUri,
   });
+  // A brand new token pair: drop the previous session first, so that a refresh
+  // still in flight on it cannot store its tokens over the new ones, then start
+  // a new session from the stored config.
+  session = null;
   await gladys.setConfig(oauthTokensToConfig(config.clientId, tokens));
   logger.info('onOAuthCallback -> SmartThings account connected');
-  // A brand new token pair: start a new session from the stored config.
   config = normalizeConfig(await gladys.getConfig());
-  session = null;
   try {
     connectToSmartThings();
     await publishDevices();
@@ -194,11 +207,18 @@ gladys.onOAuthCallback(async (_key, { code, state, redirectUri }) => {
 
 // --- OAuth2: keep the tokens alive even when no device is polled ------------
 setInterval(async () => {
-  if (!session || !session.needsRefresh()) {
+  const current = session;
+  if (!current) {
+    return;
+  }
+  // Tokens refreshed while Gladys was unreachable are stored as soon as it is
+  // back.
+  await current.storeTokens();
+  if (!current.needsRefresh()) {
     return;
   }
   try {
-    await session.refresh();
+    await current.refresh();
   } catch (err) {
     // A refused refresh token is already reported through onRevoked.
     if (!err.reauthorize) {
@@ -228,8 +248,10 @@ gladys.on('connected', async () => {
     // 1) Fetch the config filled in by the user.
     config = normalizeConfig(await gladys.getConfig());
 
-    // 2) Apply the token and publish the devices.
+    // 2) Apply the token, store the tokens refreshed while Gladys was
+    //    unreachable, and publish the devices.
     if (connectToSmartThings()) {
+      await session?.storeTokens();
       await publishDevices();
     }
   } catch (err) {

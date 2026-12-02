@@ -7,7 +7,7 @@
 // `gladys.onConfigUpdated()`.
 //
 // Two ways to authenticate:
-//   - OAuth2 (recommended): the user creates a SmartThings "API Access" app,
+//   - OAuth2 (recommended): the user creates a SmartThings "OAuth-In" app,
 //     fills in its client id / secret, then clicks "Connect". The tokens are
 //     stored by the integration under keys outside the config_schema (never
 //     shown in the UI) and refreshed automatically;

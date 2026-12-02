@@ -13,7 +13,7 @@ export const SMARTTHINGS_ENDPOINT = (
   process.env.SMARTTHINGS_ENDPOINT || 'https://api.smartthings.com/v1'
 ).replace(/\/+$/, '');
 
-// OAuth2 (SmartThings "API Access" app created with the SmartThings CLI).
+// OAuth2 (SmartThings "OAuth-In" app created with the SmartThings CLI).
 // The authorization page is served at the root of the API host: the documented
 // /v1/oauth/authorize goes through the Samsung sign-in, then fails with
 // "Resource representation is only available with these types: text/html"
