@@ -89,6 +89,39 @@ export const PM_BOUNDS = { MIN: 0, MAX: 1000 }; // µg/m³ (dustSensor)
 export const PRESSURE_BOUNDS = { MIN: 800, MAX: 1200 }; // hPa (atmosphericPressure)
 // SmartThings colorTemperature is expressed in kelvin.
 export const COLOR_TEMPERATURE_BOUNDS = { MIN: 1000, MAX: 30000 };
+// Remaining time of a washer cycle, in minutes (a cycle lasts a few hours at most).
+export const REMAINING_TIME_BOUNDS = { MIN: 0, MAX: 1440 };
+
+// Washer (washerOperatingState / samsungce.washerOperatingState). The values
+// are the SmartThings ones; the labels are shown in the Gladys select.
+// machineState can be set (setMachineState): Samsung only accepts it while
+// "Smart Control" (remote control) is enabled on the machine.
+export const WASHER_MACHINE_STATES = [
+  { value: 'run', label: 'Run' },
+  { value: 'pause', label: 'Pause' },
+  { value: 'stop', label: 'Stop' },
+];
+// The step of the running cycle (read-only).
+export const WASHER_JOB_STATES = [
+  { value: 'none', label: 'None' },
+  { value: 'weightSensing', label: 'Weight sensing' },
+  { value: 'delayWash', label: 'Delayed start' },
+  { value: 'preWash', label: 'Pre-wash' },
+  { value: 'wash', label: 'Wash' },
+  { value: 'rinse', label: 'Rinse' },
+  { value: 'spin', label: 'Spin' },
+  { value: 'drying', label: 'Drying' },
+  { value: 'cooling', label: 'Cooling' },
+  { value: 'airWash', label: 'Air wash' },
+  { value: 'wrinklePrevent', label: 'Wrinkle prevent' },
+  { value: 'freezeProtection', label: 'Freeze protection' },
+  { value: 'finish', label: 'Finished' },
+];
+// remoteControlStatus: whether the appliance accepts commands from the cloud.
+export const REMOTE_CONTROL_STATES = [
+  { value: 'true', label: 'Enabled' },
+  { value: 'false', label: 'Disabled' },
+];
 
 // Feature suffixes used in the feature external ids
 // (`ext:<selector>:device:<deviceId>:<code>`).
@@ -121,4 +154,9 @@ export const FEATURE_CODES = {
   THERMOSTAT_MODE: 'thermostat-mode',
   COOLING_SETPOINT: 'cooling-setpoint',
   HEATING_SETPOINT: 'heating-setpoint',
+  WASHER_MACHINE_STATE: 'washer-machine-state',
+  WASHER_JOB_STATE: 'washer-job-state',
+  WASHER_REMAINING_TIME: 'washer-remaining-time',
+  REMOTE_CONTROL: 'remote-control',
+  WASHER_CYCLE: 'washer-cycle',
 };

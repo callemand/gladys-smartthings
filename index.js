@@ -24,7 +24,7 @@ import { OAUTH_REFRESH_CHECK_INTERVAL_MS, OAUTH_STATE_TTL_MS } from './src/const
 import { SmartThingsClient } from './src/smartthings/client.js';
 import { OAuthSession, buildAuthorizeUrl, exchangeCode } from './src/smartthings/oauth.js';
 import { convertDevice, deviceExternalIds } from './src/devices/convertDevice.js';
-import { buildCommand, buildStates } from './src/devices/capabilities.js';
+import { buildCommand, buildStates, getCapabilityIds } from './src/devices/capabilities.js';
 
 const gladys = new GladysIntegration();
 const smartthings = new SmartThingsClient();
@@ -113,13 +113,34 @@ function connectToSmartThings() {
  * Load the devices from SmartThings and publish the supported ones as
  * discovered devices.
  */
+/**
+ * The status of a device whose features depend on the machine itself (the
+ * cycles of a washer are only listed in its status), or undefined. A failure
+ * only drops those features: the device is still published.
+ */
+async function statusForDiscovery(device) {
+  if (!getCapabilityIds(device).has('samsungce.washerCycle')) {
+    return undefined;
+  }
+  try {
+    return await smartthings.getDeviceStatus(device.deviceId);
+  } catch (err) {
+    logger.warn(`Could not read the cycles of SmartThings device ${device.deviceId}`, err);
+    return undefined;
+  }
+}
+
 async function publishDevices() {
   const rawDevices = await smartthings.listDevices();
-  const devices = rawDevices.map((device) => convertDevice(gladys, device)).filter(Boolean);
+  const devices = [];
+  for (const device of rawDevices) {
+    devices.push(convertDevice(gladys, device, await statusForDiscovery(device)));
+  }
+  const published = devices.filter(Boolean);
   logger.info(
-    `${devices.length} SmartThings devices published (${rawDevices.length} found on the account)`,
+    `${published.length} SmartThings devices published (${rawDevices.length} found on the account)`,
   );
-  await gladys.publishDiscoveredDevices(devices);
+  await gladys.publishDiscoveredDevices(published);
   await gladys.setConnectionStatus(true);
 }
 

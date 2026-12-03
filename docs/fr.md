@@ -18,6 +18,15 @@ donc exposer plusieurs fonctionnalités. Les capabilities prises en charge sont 
   exposée en lecture seule. Le compteur d'énergie cumulée n'est
   volontairement pas exposé (un total cumulé n'est pas exploitable par
   appareil) ;
+- **Lave-linge** — démarrer, mettre en pause ou arrêter le cycle
+  (`washerOperatingState`), choisir le programme (`samsungce.washerCycle` :
+  Eco 40-60, Cotton, Wool…, la liste propre à la machine), l'étape en cours
+  (lavage, rinçage, essorage…), le temps restant en minutes et l'autorisation
+  du contrôle à distance (`remoteControlStatus`), en lecture seule. Les
+  lave-linge Samsung n'acceptent une commande que si le **Smart Control** est
+  activé sur la machine. Les noms des programmes viennent du projet
+  [localthings](https://github.com/mbillow/localthings) (MIT) ; un programme
+  qu'il ne connaît pas s'affiche « Course <code> » ;
 - **Lumières** — marche/arrêt, luminosité, teinte, saturation et température de
   couleur ;
 - **Serrures** — verrouiller / déverrouiller (`lock`) ;
@@ -159,6 +168,10 @@ oublier les tokens de l'application précédente : cliquez à nouveau sur
 - **Un appareil affiche moins de fonctionnalités que prévu** — seules les
   capabilities prises en charge du composant _main_ sont associées ; les
   capabilities des autres composants ne sont pas exposées.
+- **Le lave-linge refuse de démarrer, de se mettre en pause ou de s'arrêter** —
+  activez le **Smart Control** (contrôle à distance) sur la machine : Samsung
+  refuse les commandes du cloud tant qu'il est désactivé. La fonctionnalité
+  « Remote control » indique s'il est activé.
 - **Les commandes semblent ignorées** — SmartThings peut mettre quelques
   secondes à transmettre une commande à l'appareil ; l'état dans Gladys reflète
   l'état du cloud et se met à jour au rafraîchissement suivant (10 secondes).

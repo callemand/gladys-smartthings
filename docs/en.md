@@ -17,6 +17,14 @@ features. The supported capabilities are:
   (`samsungce.kidsLock`) is exposed read-only. The cumulative lifetime energy
   counter is intentionally not exposed (a running total is not actionable
   per-device);
+- **Washers** — start, pause or stop the cycle (`washerOperatingState`), choose
+  the washing program (`samsungce.washerCycle`: Eco 40-60, Cotton, Wool…, the
+  list of the machine itself), the current step of the cycle (wash, rinse,
+  spin…), the remaining time in minutes and whether remote control is enabled
+  (`remoteControlStatus`), read-only. Samsung washers only accept commands
+  while **Smart Control** is enabled on the machine. The program names come
+  from the [localthings](https://github.com/mbillow/localthings) project (MIT);
+  a program it does not know shows as "Course <code>";
 - **Lights** — on/off, brightness, hue, saturation and color temperature;
 - **Locks** — lock / unlock (`lock`);
 - **Motorized shades** — position 0–100 % (`windowShadeLevel`);
@@ -150,6 +158,9 @@ of the previous app: click **Connect** again.
 - **A device shows fewer features than expected** — only the supported
   capabilities of the _main_ component are mapped; capabilities on other
   components are not exposed.
+- **The washer refuses to start, pause or stop** — enable **Smart Control**
+  (remote control) on the machine: Samsung refuses cloud commands while it is
+  off. The "Remote control" feature shows whether it is enabled.
 - **Commands seem ignored** — SmartThings can take a few seconds to relay a
   command to the device; the state in Gladys reflects the cloud state and
   catches up at the next 10-second poll.

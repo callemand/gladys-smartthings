@@ -10,7 +10,13 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
-import { DEVICES_RESPONSE, BULB_STATUS, SENSOR_STATUS, PLUG_STATUS } from './fixtures.js';
+import {
+  DEVICES_RESPONSE,
+  BULB_STATUS,
+  SENSOR_STATUS,
+  PLUG_STATUS,
+  WASHER_STATUS,
+} from './fixtures.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SELECTOR = 'smartthings-test';
@@ -33,6 +39,7 @@ function startFakeSmartThings() {
     '/devices/bulb-1/status': BULB_STATUS,
     '/devices/sensor-1/status': SENSOR_STATUS,
     '/devices/plug-1/status': PLUG_STATUS,
+    '/devices/washer-1/status': WASHER_STATUS,
   };
   const server = createServer((req, res) => {
     let body = '';
@@ -283,6 +290,57 @@ test('the integration discovers, polls and controls SmartThings devices', async 
     assert.ok(command, 'the integration called POST /devices/bulb-1/commands');
     assert.deepEqual(command.body, {
       commands: [{ component: 'main', capability: 'switch', command: 'off', arguments: [] }],
+    });
+  });
+
+  await t.test('a washer poll publishes its selects as text states', async () => {
+    send('external-integration.device.poll', {
+      message_id: 'poll-washer',
+      device: pollDevice('washer-1'),
+    });
+    await waitUntil(
+      () => gladys.state.commandResults.some((r) => r.message_id === 'poll-washer'),
+      `washer poll ack\n${output}`,
+    );
+    const ack = gladys.state.commandResults.find((r) => r.message_id === 'poll-washer');
+    assert.equal(ack.success, true, ack.error);
+    const states = gladys.state.statePosts.at(-1);
+    const byCode = (code) => states.find((s) => s.device_feature_external_id.endsWith(`:${code}`));
+    assert.equal(byCode('washer-machine-state').text, 'run');
+    assert.equal(byCode('washer-job-state').text, 'rinse');
+    assert.equal(byCode('washer-remaining-time').state, 37);
+    assert.equal(byCode('remote-control').text, 'true');
+  });
+
+  await t.test('a set-value on the washer machine state sends setMachineState', async () => {
+    send('external-integration.device.set-value', {
+      message_id: 'set-pause',
+      device: pollDevice('washer-1'),
+      device_feature: {
+        external_id: `ext:${SELECTOR}:device:washer-1:washer-machine-state`,
+        category: 'text',
+        type: 'select',
+      },
+      value: 'pause',
+    });
+    await waitUntil(
+      () => gladys.state.commandResults.some((r) => r.message_id === 'set-pause'),
+      `washer set ack\n${output}`,
+    );
+    const ack = gladys.state.commandResults.find((r) => r.message_id === 'set-pause');
+    assert.equal(ack.success, true, ack.error);
+    const command = smartthings.requests.findLast(
+      (r) => r.method === 'POST' && r.path === '/devices/washer-1/commands',
+    );
+    assert.deepEqual(command.body, {
+      commands: [
+        {
+          component: 'main',
+          capability: 'washerOperatingState',
+          command: 'setMachineState',
+          arguments: ['pause'],
+        },
+      ],
     });
   });
 
