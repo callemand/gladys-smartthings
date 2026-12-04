@@ -880,12 +880,12 @@ export function buildFeatures(ids, device, status) {
     if (feature.unit) {
       built.unit = resolve(feature.unit, ctx);
     }
-    if (feature.min !== undefined) {
-      built.min = feature.min;
-    }
-    if (feature.max !== undefined) {
-      built.max = feature.max;
-    }
+    // Gladys stores min / max as NOT NULL for every feature (a device with a
+    // feature without them is refused with a 422 at creation): a feature with
+    // no range, like a text select, gets 0 / 0, as the native Gladys text
+    // features do.
+    built.min = feature.min ?? 0;
+    built.max = feature.max ?? 0;
     if (options) {
       built.supported_options = options.map(({ value, label }) => ({ value, label }));
     }

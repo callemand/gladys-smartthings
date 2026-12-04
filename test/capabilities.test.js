@@ -160,7 +160,9 @@ test('the washer machine state is a controllable select, the cycle step a read-o
     machineState.supported_options.map((o) => o.value),
     ['run', 'pause', 'stop'],
   );
-  assert.equal(machineState.min, undefined);
+  // No range for a select, but Gladys requires min / max (NOT NULL).
+  assert.equal(machineState.min, 0);
+  assert.equal(machineState.max, 0);
 
   const jobState = byCode(FEATURE_CODES.WASHER_JOB_STATE);
   assert.equal(jobState.type, 'select');
@@ -215,6 +217,21 @@ test('a paused washer keeps its remaining time', () => {
     s.device_feature_external_id.endsWith(`:${FEATURE_CODES.WASHER_REMAINING_TIME}`),
   );
   assert.equal(remaining.state, 37);
+});
+
+test('every published feature has a numeric min and max (NOT NULL in Gladys)', () => {
+  const devices = [
+    [BULB_DEVICE, undefined],
+    [SENSOR_DEVICE, undefined],
+    [PLUG_DEVICE, undefined],
+    [WASHER_DEVICE, WASHER_STOPPED_STATUS],
+  ];
+  for (const [device, status] of devices) {
+    for (const feature of buildFeatures(idsFor(device.deviceId), device, status)) {
+      assert.equal(typeof feature.min, 'number', `${feature.external_id} min`);
+      assert.equal(typeof feature.max, 'number', `${feature.external_id} max`);
+    }
+  }
 });
 
 test('washerCycleOptions names the cycles of a real washer (Table_02)', () => {
