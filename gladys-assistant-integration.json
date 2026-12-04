@@ -8,7 +8,7 @@
   },
   "version": "1.2.0",
   "docker_image": "ghcr.io/callemand/gladys-smartthings:1.2.0",
-  "gladys_version": ">=4.86.0",
+  "gladys_version": ">=5.2.0",
   "cover_image": "https://raw.githubusercontent.com/callemand/gladys-smartthings/main/cover.png",
   "transports": ["cloud"],
   "config_schema": [
@@ -112,6 +112,39 @@
         "fr": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
       },
       "required": false
+    }
+  ],
+  "widgets": [
+    {
+      "key": "washer",
+      "label": {
+        "en": "Washer",
+        "fr": "Lave-linge",
+        "de": "Waschmaschine",
+        "es": "Lavadora"
+      },
+      "description": {
+        "en": "Program, remaining time and progress of a Samsung washer, with start, pause and stop.",
+        "fr": "Programme, temps restant et progression d'un lave-linge Samsung, avec marche, pause et arrêt.",
+        "de": "Programm, Restzeit und Fortschritt einer Samsung-Waschmaschine, mit Start, Pause und Stopp.",
+        "es": "Programa, tiempo restante y progreso de una lavadora Samsung, con iniciar, pausa y detener."
+      },
+      "icon": "disc",
+      "settings": [
+        {
+          "key": "washer",
+          "type": "select",
+          "source": "devices",
+          "required": true,
+          "label": {
+            "en": "Washer",
+            "fr": "Lave-linge",
+            "de": "Waschmaschine",
+            "es": "Lavadora"
+          }
+        }
+      ],
+      "action_timeout_seconds": 30
     }
   ]
 }

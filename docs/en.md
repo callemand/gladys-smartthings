@@ -25,6 +25,7 @@ features. The supported capabilities are:
   while **Smart Control** is enabled on the machine. The program names come
   from the [localthings](https://github.com/mbillow/localthings) project (MIT);
   a program it does not know shows as "Course <code>";
+- **Washer widget** — a dashboard card per washer (see below);
 - **Lights** — on/off, brightness, hue, saturation and color temperature;
 - **Locks** — lock / unlock (`lock`);
 - **Motorized shades** — position 0–100 % (`windowShadeLevel`);
@@ -132,6 +133,23 @@ To use another SmartThings account later, click **Connect** again (OAuth2) or
 update the token: the integration reconnects and refreshes the device list
 automatically. Changing the client id makes the integration forget the tokens
 of the previous app: click **Connect** again.
+
+## Washer dashboard widget
+
+On a dashboard, add a widget, choose **Washer** (in the integration widgets) and
+pick your washer in its settings. The card shows:
+
+- the program as its title, the remaining time and the progress of the cycle;
+- the state with the current step (Running · Rinse), the temperature, spin speed
+  and number of rinses of the program, and whether Smart Control is enabled;
+- the buttons the machine accepts right now: **Start** and **Program** (a list
+  of the machine programs) when it is ready, **Pause** or **Resume** and
+  **Stop** (asks for confirmation) during a cycle.
+
+While Smart Control is off, the buttons are replaced by a sentence saying how
+to enable it: the washer would refuse them. A change made on the machine itself
+or in the SmartThings app shows up on the card within a few seconds. The widget
+needs Gladys 5.2.0 or later.
 
 ## Updating the integration
 

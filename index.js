@@ -25,6 +25,12 @@ import { SmartThingsClient } from './src/smartthings/client.js';
 import { OAuthSession, buildAuthorizeUrl, exchangeCode } from './src/smartthings/oauth.js';
 import { convertDevice, deviceExternalIds } from './src/devices/convertDevice.js';
 import { buildCommand, buildStates, getCapabilityIds } from './src/devices/capabilities.js';
+import {
+  WASHER_WIDGET_KEY,
+  buildWasherWidgetCommand,
+  buildWasherWidgetContent,
+  washerPhase,
+} from './src/devices/washerWidget.js';
 
 const gladys = new GladysIntegration();
 const smartthings = new SmartThingsClient();
@@ -188,6 +194,63 @@ gladys.onPoll(async (device) => {
   if (states.length > 0) {
     await gladys.publishStates(states);
   }
+  nudgeWasherWidgets(deviceId, status, states);
+});
+
+// --- Washer dashboard widget -------------------------------------------------
+// Gladys pulls the content (onWidgetGet) from a fresh status of the washer
+// chosen in the widget settings; the buttons come back as widget actions.
+
+// What the washer widgets show of each washer (state, step, program, remote
+// control), as of the last poll: when it changes, the open widgets are asked
+// to re-pull at once instead of waiting for their content ttl (a cycle
+// started from the machine itself, a program changed in the SmartThings app).
+const washerWidgetSignatures = new Map();
+
+function nudgeWasherWidgets(deviceId, status, states) {
+  const phase = washerPhase(status);
+  if (!phase) {
+    return;
+  }
+  const texts = states
+    .filter((state) => state.text !== undefined)
+    .map((state) => `${state.device_feature_external_id}=${state.text}`);
+  const signature = [phase, ...texts].join('|');
+  const previous = washerWidgetSignatures.get(deviceId);
+  washerWidgetSignatures.set(deviceId, signature);
+  if (previous !== undefined && previous !== signature) {
+    try {
+      gladys.requestWidgetRefresh(WASHER_WIDGET_KEY);
+    } catch (err) {
+      logger.warn(`Washer widget refresh nudge failed: ${err.message}`);
+    }
+  }
+}
+
+/**
+ * The SmartThings device id of the washer a widget instance shows.
+ * @param {object} settings the widget instance settings
+ * @returns {string} the device id
+ */
+function widgetWasherId(settings) {
+  const externalId = settings && settings.washer;
+  if (!externalId) {
+    throw new Error('No washer selected in the widget settings');
+  }
+  return parseExternalId(externalId).deviceId;
+}
+
+gladys.onWidgetGet(WASHER_WIDGET_KEY, async ({ settings, language }) => {
+  const deviceId = widgetWasherId(settings);
+  const status = await smartthings.getDeviceStatus(deviceId);
+  return buildWasherWidgetContent(status, { language });
+});
+
+gladys.onWidgetAction(WASHER_WIDGET_KEY, async (actionKey, _params, { settings, values }) => {
+  const deviceId = widgetWasherId(settings);
+  const command = buildWasherWidgetCommand(actionKey, values);
+  logger.info(`onWidgetAction(washer) <- ${deviceId} ${command.command} ${command.arguments}`);
+  await smartthings.sendCommands(deviceId, [{ component: 'main', ...command }]);
 });
 
 // --- OAuth2: the user clicks "Connect" ----------------------------------------

@@ -27,6 +27,8 @@ donc exposer plusieurs fonctionnalités. Les capabilities prises en charge sont 
   activé sur la machine. Les noms des programmes viennent du projet
   [localthings](https://github.com/mbillow/localthings) (MIT) ; un programme
   qu'il ne connaît pas s'affiche « Course <code> » ;
+- **Widget lave-linge** — une carte de tableau de bord par lave-linge (voir
+  plus bas) ;
 - **Lumières** — marche/arrêt, luminosité, teinte, saturation et température de
   couleur ;
 - **Serrures** — verrouiller / déverrouiller (`lock`) ;
@@ -140,6 +142,25 @@ Pour utiliser un autre compte SmartThings plus tard, cliquez à nouveau sur
 et rafraîchit la liste des appareils automatiquement. Changer de client id fait
 oublier les tokens de l'application précédente : cliquez à nouveau sur
 **Connecter**.
+
+## Widget lave-linge du tableau de bord
+
+Sur un tableau de bord, ajoutez un widget, choisissez **Lave-linge** (parmi les
+widgets des intégrations) et sélectionnez votre machine dans ses réglages. La
+carte affiche :
+
+- le programme en titre, le temps restant et la progression du cycle ;
+- l'état avec l'étape en cours (En marche · Rinçage), la température,
+  l'essorage et le nombre de rinçages du programme, et l'état du Smart Control ;
+- les boutons que la machine accepte à ce moment : **Démarrer** et
+  **Programme** (la liste des programmes de la machine) quand elle est prête,
+  **Pause** ou **Reprendre** et **Arrêter** (avec confirmation) pendant un
+  cycle.
+
+Tant que le Smart Control est désactivé, les boutons sont remplacés par une
+phrase qui explique comment l'activer : la machine les refuserait. Un
+changement fait sur la machine ou dans l'application SmartThings apparaît sur la
+carte en quelques secondes. Le widget demande Gladys 5.2.0 ou plus récent.
 
 ## Mettre à jour l'intégration
 

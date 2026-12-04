@@ -95,7 +95,9 @@ function startFakeSmartThings({
     });
   });
   return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => resolve({ server, requests, port: server.address().port }));
+    server.listen(0, '127.0.0.1', () =>
+      resolve({ server, requests, statuses, port: server.address().port }),
+    );
   });
 }
 
@@ -107,6 +109,7 @@ function startFakeGladys(initialConfig = { token: 'pat-123' }) {
     statePosts: [],
     commandResults: [],
     connectionStatuses: [],
+    widgetRefreshes: [],
     ws: null,
   };
   const server = createServer((req, res) => {
@@ -152,6 +155,9 @@ function startFakeGladys(initialConfig = { token: 'pat-123' }) {
       }
       if (message.type === 'external-integration.command-result') {
         state.commandResults.push(message.payload);
+      }
+      if (message.type === 'external-integration.widget.refresh') {
+        state.widgetRefreshes.push(message.payload.key);
       }
     });
   });
@@ -356,6 +362,89 @@ test('the integration discovers, polls and controls SmartThings devices', async 
         },
       ],
     });
+  });
+
+  const washerSettings = { washer: `ext:${SELECTOR}:device:washer-1` };
+  const ackOf = async (messageId) => {
+    await waitUntil(
+      () => gladys.state.commandResults.some((r) => r.message_id === messageId),
+      `${messageId} ack\n${output}`,
+    );
+    return gladys.state.commandResults.find((r) => r.message_id === messageId);
+  };
+
+  await t.test('the washer widget shows the washer chosen in its settings', async () => {
+    send('external-integration.widget.get', {
+      message_id: 'widget-get',
+      key: 'washer',
+      settings: washerSettings,
+      language: 'fr',
+      units: 'metric',
+    });
+    const ack = await ackOf('widget-get');
+    assert.equal(ack.success, true, ack.error);
+    const { components } = ack.data.content;
+    assert.equal(components.find((c) => c.type === 'value').value, 37);
+    assert.deepEqual(
+      components.filter((c) => c.type === 'button').map((c) => c.action.key),
+      ['pause', 'stop'],
+    );
+  });
+
+  await t.test('a widget button sends the washer command', async () => {
+    send('external-integration.widget.action', {
+      message_id: 'widget-cycle',
+      key: 'washer',
+      action_key: 'cycle',
+      params: {},
+      settings: washerSettings,
+      values: { cycle: 'Table_02_Course_1B' },
+    });
+    const ack = await ackOf('widget-cycle');
+    assert.equal(ack.success, true, ack.error);
+    const command = smartthings.requests.findLast(
+      (r) => r.method === 'POST' && r.path === '/devices/washer-1/commands',
+    );
+    assert.deepEqual(command.body.commands, [
+      {
+        component: 'main',
+        capability: 'samsungce.washerCycle',
+        command: 'setWasherCycle',
+        arguments: ['Course_1B'],
+      },
+    ]);
+  });
+
+  await t.test('a washer widget without a washer chosen is acked as failed', async () => {
+    send('external-integration.widget.get', {
+      message_id: 'widget-none',
+      key: 'washer',
+      settings: {},
+      language: 'en',
+      units: 'metric',
+    });
+    const ack = await ackOf('widget-none');
+    assert.equal(ack.success, false);
+    assert.match(ack.error, /No washer selected/);
+  });
+
+  await t.test('a poll that sees the washer change nudges the open widgets', async () => {
+    const poll = async (messageId) => {
+      send('external-integration.device.poll', {
+        message_id: messageId,
+        device: pollDevice('washer-1'),
+      });
+      assert.equal((await ackOf(messageId)).success, true);
+    };
+    await poll('poll-same');
+    assert.deepEqual(gladys.state.widgetRefreshes, [], 'no change, no nudge');
+    const paused = structuredClone(WASHER_STATUS);
+    paused.components.main['samsungce.washerOperatingState'].operatingState.value = 'paused';
+    paused.components.main.washerOperatingState.machineState.value = 'pause';
+    smartthings.statuses['/devices/washer-1/status'] = paused;
+    await poll('poll-paused');
+    assert.deepEqual(gladys.state.widgetRefreshes, ['washer']);
+    smartthings.statuses['/devices/washer-1/status'] = WASHER_STATUS;
   });
 
   await t.test('a set-value on a read-only feature is acked as failed', async () => {
