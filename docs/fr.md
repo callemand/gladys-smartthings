@@ -18,6 +18,17 @@ donc exposer plusieurs fonctionnalités. Les capabilities prises en charge sont 
   exposée en lecture seule. Le compteur d'énergie cumulée n'est
   volontairement pas exposé (un total cumulé n'est pas exploitable par
   appareil) ;
+- **Lave-linge** — démarrer, mettre en pause ou arrêter le cycle
+  (`washerOperatingState`), choisir le programme (`samsungce.washerCycle` :
+  Eco 40-60, Cotton, Wool…, la liste propre à la machine), l'étape en cours
+  (lavage, rinçage, essorage…), le temps restant en minutes et l'autorisation
+  du contrôle à distance (`remoteControlStatus`), en lecture seule. Les
+  lave-linge Samsung n'acceptent une commande que si le **Smart Control** est
+  activé sur la machine. Les noms des programmes viennent du projet
+  [localthings](https://github.com/mbillow/localthings) (MIT) ; un programme
+  qu'il ne connaît pas s'affiche « Course <code> » ;
+- **Widget lave-linge** — une carte de tableau de bord par lave-linge (voir
+  plus bas) ;
 - **Lumières** — marche/arrêt, luminosité, teinte, saturation et température de
   couleur ;
 - **Serrures** — verrouiller / déverrouiller (`lock`) ;
@@ -132,6 +143,34 @@ et rafraîchit la liste des appareils automatiquement. Changer de client id fait
 oublier les tokens de l'application précédente : cliquez à nouveau sur
 **Connecter**.
 
+## Widget lave-linge du tableau de bord
+
+Sur un tableau de bord, ajoutez un widget, choisissez **Lave-linge** (parmi les
+widgets des intégrations) et sélectionnez votre machine dans ses réglages. La
+carte affiche :
+
+- le programme en titre, le temps restant et la progression du cycle ;
+- l'état avec l'étape en cours (En marche · Rinçage), la température,
+  l'essorage et le nombre de rinçages du programme, et l'état du Smart Control ;
+- les boutons que la machine accepte à ce moment : **Démarrer** et
+  **Programme** (la liste des programmes de la machine) quand elle est prête,
+  **Pause** ou **Reprendre** et **Arrêter** (avec confirmation) pendant un
+  cycle.
+
+Tant que le Smart Control est désactivé, les boutons sont remplacés par une
+phrase qui explique comment l'activer : la machine les refuserait. Un
+changement fait sur la machine ou dans l'application SmartThings apparaît sur la
+carte en quelques secondes. Le widget demande Gladys 5.2.0 ou plus récent.
+
+## Mettre à jour l'intégration
+
+Une nouvelle version peut ajouter des fonctionnalités à un type d'appareil (par
+exemple le programme, l'état machine et le temps restant du lave-linge). Gladys
+ne les ajoute pas à un appareil déjà créé : ouvrez l'onglet **Découverte** de
+l'intégration, où l'appareil affiche **Mise à jour**, et cliquez sur **Mettre à
+jour** pour appliquer la nouvelle définition. L'appareil garde son nom, sa pièce
+et son historique.
+
 ## Dépannage
 
 - **« SmartThings is not configured » pendant la découverte** — aucun compte
@@ -159,6 +198,13 @@ oublier les tokens de l'application précédente : cliquez à nouveau sur
 - **Un appareil affiche moins de fonctionnalités que prévu** — seules les
   capabilities prises en charge du composant _main_ sont associées ; les
   capabilities des autres composants ne sont pas exposées.
+- **Un lave-linge créé avant cette version n'a ni programme, ni état machine,
+  ni temps restant** — ouvrez l'onglet **Découverte** et cliquez sur **Mettre à
+  jour** sur l'appareil (voir « Mettre à jour l'intégration »).
+- **Le lave-linge refuse de démarrer, de se mettre en pause ou de s'arrêter** —
+  activez le **Smart Control** (contrôle à distance) sur la machine : Samsung
+  refuse les commandes du cloud tant qu'il est désactivé. La fonctionnalité
+  « Remote control » indique s'il est activé.
 - **Les commandes semblent ignorées** — SmartThings peut mettre quelques
   secondes à transmettre une commande à l'appareil ; l'état dans Gladys reflète
   l'état du cloud et se met à jour au rafraîchissement suivant (10 secondes).

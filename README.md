@@ -28,12 +28,25 @@ Access Token**.
 | `powerMeter` / `voltageMeasurement`                                                   | Power (W), voltage (read-only)                     |
 | `powerConsumptionReport` (Samsung appliances)                                         | Instantaneous power (W) from the nested report     |
 | `samsungce.kidsLock` (Samsung appliances)                                             | Child lock (read-only)                             |
+| `washerOperatingState`                                                                | Washer start / pause / stop, cycle step            |
+| `samsungce.washerOperatingState` / `washerOperatingState.completionTime`              | Washer remaining time (minutes)                    |
+| `samsungce.washerCycle`                                                               | Washer program (names per reference table)         |
+| `remoteControlStatus`                                                                 | Remote control enabled (read-only)                 |
 | `illuminanceMeasurement`                                                              | Light sensor (lux)                                 |
 | `carbonDioxideMeasurement` / `airQualitySensor`                                       | CO2 / air-quality index                            |
 | `dustSensor`                                                                          | PM2.5 + PM10 (µg/m³)                               |
 | `atmosphericPressureMeasurement`                                                      | Atmospheric pressure (hPa)                         |
 
 Only the `main` component of each device is mapped.
+
+## Dashboard widget
+
+A **Washer** widget (Gladys >= 5.2.0) shows one washer per card: the program,
+the remaining time and progress, the state with the cycle step, the program
+settings (temperature, spin, rinses) and the buttons the machine accepts in its
+state (Start + Program when ready, Pause or Resume + Stop during a cycle). The
+content is built from a fresh status (`src/devices/washerWidget.js`); a poll
+that sees the washer change asks the open widgets to refresh at once.
 
 ## References
 
@@ -44,6 +57,8 @@ The capability mapping and API usage were verified against:
 - the official Home Assistant SmartThings integration
   ([`homeassistant/components/smartthings`](https://github.com/home-assistant/core/tree/dev/homeassistant/components/smartthings))
   and its [`pysmartthings`](https://github.com/pySmartThings/pysmartthings) library
+- the [localthings](https://github.com/mbillow/localthings) project (MIT), for the
+  names of the Samsung washer course codes (`src/devices/washerCycles.js`)
 - a live SmartThings account (real `GET /devices` and `/status` payloads), which
   is what surfaced the Samsung `powerConsumptionReport` nested-object shape.
 

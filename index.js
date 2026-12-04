@@ -24,7 +24,13 @@ import { OAUTH_REFRESH_CHECK_INTERVAL_MS, OAUTH_STATE_TTL_MS } from './src/const
 import { SmartThingsClient } from './src/smartthings/client.js';
 import { OAuthSession, buildAuthorizeUrl, exchangeCode } from './src/smartthings/oauth.js';
 import { convertDevice, deviceExternalIds } from './src/devices/convertDevice.js';
-import { buildCommand, buildStates } from './src/devices/capabilities.js';
+import { buildCommand, buildStates, getCapabilityIds } from './src/devices/capabilities.js';
+import {
+  WASHER_WIDGET_KEY,
+  buildWasherWidgetCommand,
+  buildWasherWidgetContent,
+  washerPhase,
+} from './src/devices/washerWidget.js';
 
 const gladys = new GladysIntegration();
 const smartthings = new SmartThingsClient();
@@ -113,13 +119,47 @@ function connectToSmartThings() {
  * Load the devices from SmartThings and publish the supported ones as
  * discovered devices.
  */
+// Last status read at discovery, per device whose features depend on the
+// machine itself: reused when a later read fails, so a transient error does not
+// drop those features (the washer program) from the publication.
+const discoveryStatuses = new Map();
+
+/**
+ * The status of a device whose features depend on the machine itself (the
+ * cycles of a washer are only listed in its status), or undefined. A failed
+ * read is retried once, then the last status read is used: the device is
+ * published in any case, at worst without those features.
+ */
+async function statusForDiscovery(device) {
+  if (!getCapabilityIds(device).has('samsungce.washerCycle')) {
+    return undefined;
+  }
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const status = await smartthings.getDeviceStatus(device.deviceId);
+      discoveryStatuses.set(device.deviceId, status);
+      return status;
+    } catch (err) {
+      logger.warn(
+        `Could not read the cycles of SmartThings device ${device.deviceId} (attempt ${attempt}/2)`,
+        err,
+      );
+    }
+  }
+  return discoveryStatuses.get(device.deviceId);
+}
+
 async function publishDevices() {
   const rawDevices = await smartthings.listDevices();
-  const devices = rawDevices.map((device) => convertDevice(gladys, device)).filter(Boolean);
+  const devices = [];
+  for (const device of rawDevices) {
+    devices.push(convertDevice(gladys, device, await statusForDiscovery(device)));
+  }
+  const published = devices.filter(Boolean);
   logger.info(
-    `${devices.length} SmartThings devices published (${rawDevices.length} found on the account)`,
+    `${published.length} SmartThings devices published (${rawDevices.length} found on the account)`,
   );
-  await gladys.publishDiscoveredDevices(devices);
+  await gladys.publishDiscoveredDevices(published);
   await gladys.setConnectionStatus(true);
 }
 
@@ -154,6 +194,63 @@ gladys.onPoll(async (device) => {
   if (states.length > 0) {
     await gladys.publishStates(states);
   }
+  nudgeWasherWidgets(deviceId, status, states);
+});
+
+// --- Washer dashboard widget -------------------------------------------------
+// Gladys pulls the content (onWidgetGet) from a fresh status of the washer
+// chosen in the widget settings; the buttons come back as widget actions.
+
+// What the washer widgets show of each washer (state, step, program, remote
+// control), as of the last poll: when it changes, the open widgets are asked
+// to re-pull at once instead of waiting for their content ttl (a cycle
+// started from the machine itself, a program changed in the SmartThings app).
+const washerWidgetSignatures = new Map();
+
+function nudgeWasherWidgets(deviceId, status, states) {
+  const phase = washerPhase(status);
+  if (!phase) {
+    return;
+  }
+  const texts = states
+    .filter((state) => state.text !== undefined)
+    .map((state) => `${state.device_feature_external_id}=${state.text}`);
+  const signature = [phase, ...texts].join('|');
+  const previous = washerWidgetSignatures.get(deviceId);
+  washerWidgetSignatures.set(deviceId, signature);
+  if (previous !== undefined && previous !== signature) {
+    try {
+      gladys.requestWidgetRefresh(WASHER_WIDGET_KEY);
+    } catch (err) {
+      logger.warn(`Washer widget refresh nudge failed: ${err.message}`);
+    }
+  }
+}
+
+/**
+ * The SmartThings device id of the washer a widget instance shows.
+ * @param {object} settings the widget instance settings
+ * @returns {string} the device id
+ */
+function widgetWasherId(settings) {
+  const externalId = settings && settings.washer;
+  if (!externalId) {
+    throw new Error('No washer selected in the widget settings');
+  }
+  return parseExternalId(externalId).deviceId;
+}
+
+gladys.onWidgetGet(WASHER_WIDGET_KEY, async ({ settings, language }) => {
+  const deviceId = widgetWasherId(settings);
+  const status = await smartthings.getDeviceStatus(deviceId);
+  return buildWasherWidgetContent(status, { language });
+});
+
+gladys.onWidgetAction(WASHER_WIDGET_KEY, async (actionKey, _params, { settings, values }) => {
+  const deviceId = widgetWasherId(settings);
+  const command = buildWasherWidgetCommand(actionKey, values);
+  logger.info(`onWidgetAction(washer) <- ${deviceId} ${command.command} ${command.arguments}`);
+  await smartthings.sendCommands(deviceId, [{ component: 'main', ...command }]);
 });
 
 // --- OAuth2: the user clicks "Connect" ----------------------------------------

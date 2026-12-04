@@ -17,6 +17,15 @@ features. The supported capabilities are:
   (`samsungce.kidsLock`) is exposed read-only. The cumulative lifetime energy
   counter is intentionally not exposed (a running total is not actionable
   per-device);
+- **Washers** — start, pause or stop the cycle (`washerOperatingState`), choose
+  the washing program (`samsungce.washerCycle`: Eco 40-60, Cotton, Wool…, the
+  list of the machine itself), the current step of the cycle (wash, rinse,
+  spin…), the remaining time in minutes and whether remote control is enabled
+  (`remoteControlStatus`), read-only. Samsung washers only accept commands
+  while **Smart Control** is enabled on the machine. The program names come
+  from the [localthings](https://github.com/mbillow/localthings) project (MIT);
+  a program it does not know shows as "Course <code>";
+- **Washer widget** — a dashboard card per washer (see below);
 - **Lights** — on/off, brightness, hue, saturation and color temperature;
 - **Locks** — lock / unlock (`lock`);
 - **Motorized shades** — position 0–100 % (`windowShadeLevel`);
@@ -125,6 +134,31 @@ update the token: the integration reconnects and refreshes the device list
 automatically. Changing the client id makes the integration forget the tokens
 of the previous app: click **Connect** again.
 
+## Washer dashboard widget
+
+On a dashboard, add a widget, choose **Washer** (in the integration widgets) and
+pick your washer in its settings. The card shows:
+
+- the program as its title, the remaining time and the progress of the cycle;
+- the state with the current step (Running · Rinse), the temperature, spin speed
+  and number of rinses of the program, and whether Smart Control is enabled;
+- the buttons the machine accepts right now: **Start** and **Program** (a list
+  of the machine programs) when it is ready, **Pause** or **Resume** and
+  **Stop** (asks for confirmation) during a cycle.
+
+While Smart Control is off, the buttons are replaced by a sentence saying how
+to enable it: the washer would refuse them. A change made on the machine itself
+or in the SmartThings app shows up on the card within a few seconds. The widget
+needs Gladys 5.2.0 or later.
+
+## Updating the integration
+
+A new version can add features to a device type (for example the washer
+program, machine state and remaining time). Gladys does not add them to a device
+you have already created: open the **Discovery** tab of the integration, where
+the device shows **Update**, and click **Update** to apply the new definition.
+Your device keeps its name, room and history.
+
 ## Troubleshooting
 
 - **"SmartThings is not configured" during discovery** — no account is
@@ -150,6 +184,12 @@ of the previous app: click **Connect** again.
 - **A device shows fewer features than expected** — only the supported
   capabilities of the _main_ component are mapped; capabilities on other
   components are not exposed.
+- **A washer created before this version has no program, machine state or
+  remaining time** — open the **Discovery** tab and click **Update** on it (see
+  "Updating the integration").
+- **The washer refuses to start, pause or stop** — enable **Smart Control**
+  (remote control) on the machine: Samsung refuses cloud commands while it is
+  off. The "Remote control" feature shows whether it is enabled.
 - **Commands seem ignored** — SmartThings can take a few seconds to relay a
   command to the device; the state in Gladys reflects the cloud state and
   catches up at the next 10-second poll.

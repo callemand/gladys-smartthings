@@ -30,11 +30,13 @@ export function deviceExternalIds(gladys, deviceId) {
  * published.
  * @param {import('@gladysassistant/integration-sdk').GladysIntegration} gladys
  * @param {object} device a raw SmartThings device
+ * @param {object} [status] the device status, needed by the features whose
+ *   options depend on the machine (washer cycles)
  * @returns {object|null} the Gladys discovered device, or null if unsupported
  */
-export function convertDevice(gladys, device) {
+export function convertDevice(gladys, device, status) {
   const ids = deviceExternalIds(gladys, device.deviceId);
-  const features = buildFeatures(ids, device);
+  const features = buildFeatures(ids, device, status);
   if (features.length === 0) {
     return null;
   }

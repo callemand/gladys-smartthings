@@ -9,6 +9,7 @@ import {
   buildStates,
   getCapabilityIds,
   isLightDevice,
+  washerCycleOptions,
 } from '../src/devices/capabilities.js';
 import { AC_MODE, FEATURE_CODES } from '../src/constants.js';
 import {
@@ -19,6 +20,7 @@ import {
   PLUG_DEVICE,
   WASHER_DEVICE,
   WASHER_STATUS,
+  WASHER_STOPPED_STATUS,
 } from './fixtures.js';
 
 // Minimal external-ids helper mirroring gladys.externalIds().
@@ -103,14 +105,22 @@ test('buildStates converts a Fahrenheit temperature to Celsius', () => {
   assert.equal(contact.state, 1); // open
 });
 
-test('a Samsung washer maps switch + powerConsumptionReport power (nested) + child lock', () => {
+test('a Samsung washer maps switch, power (nested), child lock and the washer features', () => {
   const ids = idsFor('washer-1');
   const features = buildFeatures(ids, WASHER_DEVICE);
   // The cumulative `energy` sub-field is intentionally not exposed: only the
   // instantaneous power is mapped from powerConsumptionReport.
   assert.deepEqual(
     features.map((f) => f.external_id.split(':').pop()),
-    [FEATURE_CODES.SWITCH, FEATURE_CODES.POWER, FEATURE_CODES.CHILD_LOCK],
+    [
+      FEATURE_CODES.SWITCH,
+      FEATURE_CODES.POWER,
+      FEATURE_CODES.CHILD_LOCK,
+      FEATURE_CODES.WASHER_MACHINE_STATE,
+      FEATURE_CODES.WASHER_JOB_STATE,
+      FEATURE_CODES.WASHER_REMAINING_TIME,
+      FEATURE_CODES.REMOTE_CONTROL,
+    ],
   );
   // A washer is not a light: the switch stays in the SWITCH category.
   assert.equal(features[0].category, 'switch');
@@ -135,6 +145,265 @@ test('a Samsung washer maps switch + powerConsumptionReport power (nested) + chi
   );
   const childLock = states.find((s) => s.device_feature_external_id.endsWith(':child-lock'));
   assert.equal(childLock.state, 0); // unlocked
+});
+
+test('the washer machine state is a controllable select, the cycle step a read-only one', () => {
+  const features = buildFeatures(idsFor('washer-1'), WASHER_DEVICE);
+  const byCode = (code) => features.find((f) => f.external_id.endsWith(`:${code}`));
+
+  const machineState = byCode(FEATURE_CODES.WASHER_MACHINE_STATE);
+  assert.equal(machineState.category, 'text');
+  assert.equal(machineState.type, 'select');
+  assert.equal(machineState.read_only, false);
+  assert.equal(machineState.has_feedback, true);
+  assert.deepEqual(
+    machineState.supported_options.map((o) => o.value),
+    ['run', 'pause', 'stop'],
+  );
+  // No range for a select, but Gladys requires min / max (NOT NULL).
+  assert.equal(machineState.min, 0);
+  assert.equal(machineState.max, 0);
+
+  const jobState = byCode(FEATURE_CODES.WASHER_JOB_STATE);
+  assert.equal(jobState.type, 'select');
+  assert.equal(jobState.read_only, true);
+  assert.ok(jobState.supported_options.some((o) => o.value === 'rinse' && o.label === 'Rinse'));
+
+  const remaining = byCode(FEATURE_CODES.WASHER_REMAINING_TIME);
+  assert.equal(remaining.category, 'duration');
+  assert.equal(remaining.type, 'integer');
+  assert.equal(remaining.unit, 'minutes');
+  assert.equal(remaining.read_only, true);
+
+  const remote = byCode(FEATURE_CODES.REMOTE_CONTROL);
+  assert.equal(remote.read_only, true);
+  assert.deepEqual(
+    remote.supported_options.map((o) => o.value),
+    ['true', 'false'],
+  );
+});
+
+test('buildStates publishes the washer selects as text states and the remaining time', () => {
+  const states = buildStates(idsFor('washer-1'), WASHER_STATUS);
+  const byCode = (code) => states.find((s) => s.device_feature_external_id.endsWith(`:${code}`));
+
+  assert.deepEqual(byCode(FEATURE_CODES.WASHER_MACHINE_STATE), {
+    device_feature_external_id: `ext:test:device:washer-1:${FEATURE_CODES.WASHER_MACHINE_STATE}`,
+    text: 'run',
+  });
+  assert.equal(byCode(FEATURE_CODES.WASHER_JOB_STATE).text, 'rinse');
+  assert.equal(byCode(FEATURE_CODES.REMOTE_CONTROL).text, 'true');
+  // Samsung remainingTime (minutes) wins over the completion date.
+  const remaining = byCode(FEATURE_CODES.WASHER_REMAINING_TIME);
+  assert.equal(remaining.state, 37);
+  assert.equal(remaining.text, undefined);
+});
+
+test('a stopped washer reports no remaining time (real Samsung payload)', () => {
+  const states = buildStates(idsFor('washer-1'), WASHER_STOPPED_STATUS);
+  const byCode = (code) => states.find((s) => s.device_feature_external_id.endsWith(`:${code}`));
+  assert.equal(byCode(FEATURE_CODES.WASHER_MACHINE_STATE).text, 'stop');
+  assert.equal(byCode(FEATURE_CODES.WASHER_JOB_STATE).text, 'none');
+  assert.equal(byCode(FEATURE_CODES.REMOTE_CONTROL).text, 'false');
+  // remainingTime says 170 min (the selected cycle), but nothing is running.
+  assert.equal(byCode(FEATURE_CODES.WASHER_REMAINING_TIME).state, 0);
+});
+
+test('a paused washer keeps its remaining time', () => {
+  const status = structuredClone(WASHER_STATUS);
+  status.components.main['samsungce.washerOperatingState'].operatingState.value = 'paused';
+  const states = buildStates(idsFor('washer-1'), status);
+  const remaining = states.find((s) =>
+    s.device_feature_external_id.endsWith(`:${FEATURE_CODES.WASHER_REMAINING_TIME}`),
+  );
+  assert.equal(remaining.state, 37);
+});
+
+test('every published feature has a numeric min and max (NOT NULL in Gladys)', () => {
+  const devices = [
+    [BULB_DEVICE, undefined],
+    [SENSOR_DEVICE, undefined],
+    [PLUG_DEVICE, undefined],
+    [WASHER_DEVICE, WASHER_STOPPED_STATUS],
+  ];
+  for (const [device, status] of devices) {
+    for (const feature of buildFeatures(idsFor(device.deviceId), device, status)) {
+      assert.equal(typeof feature.min, 'number', `${feature.external_id} min`);
+      assert.equal(typeof feature.max, 'number', `${feature.external_id} max`);
+    }
+  }
+});
+
+test('washerCycleOptions names the cycles of a real washer (Table_02)', () => {
+  const options = washerCycleOptions(WASHER_STOPPED_STATUS);
+  assert.equal(options.length, 22);
+  assert.deepEqual(options[0], { value: 'Table_02_Course_1C', label: 'Eco 40-60' });
+  const label = (code) => options.find((o) => o.value === `Table_02_Course_${code}`).label;
+  assert.equal(label('1B'), 'Cotton');
+  assert.equal(label('24'), 'Bedding');
+  assert.equal(label('33'), 'Towels');
+  assert.equal(label('3A'), 'Drum Clean');
+  // Without a status (or without the capability), no option.
+  assert.deepEqual(washerCycleOptions(undefined), []);
+  assert.deepEqual(washerCycleOptions(WASHER_STATUS), []);
+});
+
+test('washerCycleOptions falls back to the code for an unknown table, and reads string lists', () => {
+  const status = {
+    components: {
+      main: {
+        'samsungce.washerCycle': {
+          // No referenceTable: the table comes from the current value.
+          washerCycle: { value: 'Table_09_Course_1c' },
+          supportedCycles: { value: ['1c', '2A', '2A', 'bogus value'] },
+        },
+      },
+    },
+  };
+  assert.deepEqual(washerCycleOptions(status), [
+    { value: 'Table_09_Course_1C', label: 'Course 1C' },
+    { value: 'Table_09_Course_2A', label: 'Course 2A' },
+  ]);
+});
+
+test('the washer cycle is a select built from the status, published as a text state', () => {
+  const ids = idsFor('washer-1');
+  // Without the status (no cycles known), the feature is not created.
+  assert.equal(
+    buildFeatures(ids, WASHER_DEVICE).some((f) => f.external_id.endsWith(':washer-cycle')),
+    false,
+  );
+  const cycle = buildFeatures(ids, WASHER_DEVICE, WASHER_STOPPED_STATUS).find((f) =>
+    f.external_id.endsWith(`:${FEATURE_CODES.WASHER_CYCLE}`),
+  );
+  assert.equal(cycle.category, 'text');
+  assert.equal(cycle.type, 'select');
+  assert.equal(cycle.read_only, false);
+  assert.equal(cycle.supported_options.length, 22);
+
+  const state = buildStates(ids, WASHER_STOPPED_STATUS).find((s) =>
+    s.device_feature_external_id.endsWith(`:${FEATURE_CODES.WASHER_CYCLE}`),
+  );
+  assert.equal(state.text, 'Table_02_Course_1C');
+});
+
+test('buildCommand sends the cycle without its reference table (Course_<code>)', () => {
+  assert.deepEqual(buildCommand(FEATURE_CODES.WASHER_CYCLE, 'Table_02_Course_1b'), {
+    capability: 'samsungce.washerCycle',
+    command: 'setWasherCycle',
+    arguments: ['Course_1B'],
+  });
+  assert.equal(buildCommand(FEATURE_CODES.WASHER_CYCLE, 'Eco 40-60'), null);
+  assert.equal(buildCommand(FEATURE_CODES.WASHER_CYCLE, 3), null);
+});
+
+test('without the Samsung remaining time, it is computed from the completion date', () => {
+  const status = {
+    components: {
+      main: {
+        washerOperatingState: {
+          machineState: { value: 'run' },
+          completionTime: { value: '2026-12-03T10:42:00Z' },
+        },
+      },
+    },
+  };
+  const now = Date.parse('2026-12-03T10:00:30Z');
+  const states = buildStates(idsFor('washer-2'), status, { now });
+  const remaining = states.find((s) =>
+    s.device_feature_external_id.endsWith(`:${FEATURE_CODES.WASHER_REMAINING_TIME}`),
+  );
+  assert.equal(remaining.state, 42); // 41.5 min, rounded up
+
+  // A stopped machine has no remaining time, whatever the completion date.
+  const stopped = structuredClone(status);
+  stopped.components.main.washerOperatingState.machineState.value = 'stop';
+  assert.equal(
+    buildStates(idsFor('washer-2'), stopped, { now }).find((s) =>
+      s.device_feature_external_id.endsWith(`:${FEATURE_CODES.WASHER_REMAINING_TIME}`),
+    ).state,
+    0,
+  );
+
+  // A past completion date means the cycle is over: 0, never negative.
+  const after = buildStates(idsFor('washer-2'), status, {
+    now: Date.parse('2026-12-03T12:00:00Z'),
+  });
+  assert.equal(
+    after.find((s) =>
+      s.device_feature_external_id.endsWith(`:${FEATURE_CODES.WASHER_REMAINING_TIME}`),
+    ).state,
+    0,
+  );
+});
+
+test('an unknown machine state publishes no state, an unknown step publishes "unknown"', () => {
+  const status = {
+    components: {
+      main: {
+        washerOperatingState: {
+          machineState: { value: 'somethingNew' },
+          washerJobState: { value: 'somethingNew' },
+        },
+      },
+    },
+  };
+  // The step is not left on its previous value: it becomes "unknown".
+  assert.deepEqual(buildStates(idsFor('washer-3'), status), [
+    {
+      device_feature_external_id: `ext:test:device:washer-3:${FEATURE_CODES.WASHER_JOB_STATE}`,
+      text: 'unknown',
+    },
+  ]);
+  // The AI steps of recent Samsung washers are known.
+  status.components.main.washerOperatingState.washerJobState.value = 'aIWash';
+  assert.equal(buildStates(idsFor('washer-3'), status)[0].text, 'aIWash');
+});
+
+test('a paused cycle without the Samsung remaining time publishes no new remaining time', () => {
+  const status = {
+    components: {
+      main: {
+        washerOperatingState: {
+          machineState: { value: 'pause' },
+          completionTime: { value: '2026-12-03T10:42:00Z' },
+        },
+      },
+    },
+  };
+  // Hours after the pause, the frozen completion date would say 0 min.
+  const states = buildStates(idsFor('washer-4'), status, {
+    now: Date.parse('2026-12-03T14:00:00Z'),
+  });
+  assert.equal(
+    states.some((s) =>
+      s.device_feature_external_id.endsWith(`:${FEATURE_CODES.WASHER_REMAINING_TIME}`),
+    ),
+    false,
+  );
+});
+
+test('washerCycleOptions adds the cycle in use when the machine does not list it', () => {
+  const status = structuredClone(WASHER_STOPPED_STATUS);
+  status.components.main['samsungce.washerCycle'].washerCycle.value = 'Table_02_Course_87';
+  const options = washerCycleOptions(status);
+  assert.equal(options.length, 23);
+  assert.deepEqual(options.at(-1), { value: 'Table_02_Course_87', label: 'Download' });
+  // Already listed: not added twice.
+  assert.equal(washerCycleOptions(WASHER_STOPPED_STATUS).length, 22);
+});
+
+test('buildCommand maps the washer machine state to setMachineState', () => {
+  assert.deepEqual(buildCommand(FEATURE_CODES.WASHER_MACHINE_STATE, 'pause'), {
+    capability: 'washerOperatingState',
+    command: 'setMachineState',
+    arguments: ['pause'],
+  });
+  // Not one of the options, or a read-only washer feature: no command.
+  assert.equal(buildCommand(FEATURE_CODES.WASHER_MACHINE_STATE, 'explode'), null);
+  assert.equal(buildCommand(FEATURE_CODES.WASHER_JOB_STATE, 'rinse'), null);
+  assert.equal(buildCommand(FEATURE_CODES.WASHER_REMAINING_TIME, 10), null);
+  assert.equal(buildCommand(FEATURE_CODES.REMOTE_CONTROL, 'true'), null);
 });
 
 test('an air-quality device maps dust (PM2.5/PM10) and atmospheric pressure', () => {
