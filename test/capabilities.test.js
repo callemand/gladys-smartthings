@@ -320,18 +320,60 @@ test('without the Samsung remaining time, it is computed from the completion dat
   );
 });
 
-test('an unknown washer value publishes no state', () => {
+test('an unknown machine state publishes no state, an unknown step publishes "unknown"', () => {
   const status = {
     components: {
       main: {
         washerOperatingState: {
           machineState: { value: 'somethingNew' },
-          washerJobState: { value: 'aIWash' },
+          washerJobState: { value: 'somethingNew' },
         },
       },
     },
   };
-  assert.deepEqual(buildStates(idsFor('washer-3'), status), []);
+  // The step is not left on its previous value: it becomes "unknown".
+  assert.deepEqual(buildStates(idsFor('washer-3'), status), [
+    {
+      device_feature_external_id: `ext:test:device:washer-3:${FEATURE_CODES.WASHER_JOB_STATE}`,
+      text: 'unknown',
+    },
+  ]);
+  // The AI steps of recent Samsung washers are known.
+  status.components.main.washerOperatingState.washerJobState.value = 'aIWash';
+  assert.equal(buildStates(idsFor('washer-3'), status)[0].text, 'aIWash');
+});
+
+test('a paused cycle without the Samsung remaining time publishes no new remaining time', () => {
+  const status = {
+    components: {
+      main: {
+        washerOperatingState: {
+          machineState: { value: 'pause' },
+          completionTime: { value: '2026-12-03T10:42:00Z' },
+        },
+      },
+    },
+  };
+  // Hours after the pause, the frozen completion date would say 0 min.
+  const states = buildStates(idsFor('washer-4'), status, {
+    now: Date.parse('2026-12-03T14:00:00Z'),
+  });
+  assert.equal(
+    states.some((s) =>
+      s.device_feature_external_id.endsWith(`:${FEATURE_CODES.WASHER_REMAINING_TIME}`),
+    ),
+    false,
+  );
+});
+
+test('washerCycleOptions adds the cycle in use when the machine does not list it', () => {
+  const status = structuredClone(WASHER_STOPPED_STATUS);
+  status.components.main['samsungce.washerCycle'].washerCycle.value = 'Table_02_Course_87';
+  const options = washerCycleOptions(status);
+  assert.equal(options.length, 23);
+  assert.deepEqual(options.at(-1), { value: 'Table_02_Course_87', label: 'Download' });
+  // Already listed: not added twice.
+  assert.equal(washerCycleOptions(WASHER_STOPPED_STATUS).length, 22);
 });
 
 test('buildCommand maps the washer machine state to setMachineState', () => {

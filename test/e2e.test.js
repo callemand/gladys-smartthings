@@ -15,7 +15,9 @@ import {
   BULB_STATUS,
   SENSOR_STATUS,
   PLUG_STATUS,
+  WASHER_DEVICE,
   WASHER_STATUS,
+  WASHER_STOPPED_STATUS,
 } from './fixtures.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -33,13 +35,20 @@ async function waitUntil(predicate, what, timeoutMs = 10000) {
 }
 
 // --- Fake SmartThings API ----------------------------------------------------
-function startFakeSmartThings() {
+// `devices`: the GET /devices answer; `statuses`: extra or replaced status
+// answers; `failStatus(path)`: true to answer that status read with a 503.
+function startFakeSmartThings({
+  devices = DEVICES_RESPONSE,
+  statuses: extraStatuses = {},
+  failStatus = () => false,
+} = {}) {
   const requests = [];
   const statuses = {
     '/devices/bulb-1/status': BULB_STATUS,
     '/devices/sensor-1/status': SENSOR_STATUS,
     '/devices/plug-1/status': PLUG_STATUS,
     '/devices/washer-1/status': WASHER_STATUS,
+    ...extraStatuses,
   };
   const server = createServer((req, res) => {
     let body = '';
@@ -59,6 +68,11 @@ function startFakeSmartThings() {
             ? Object.fromEntries(new URLSearchParams(body))
             : JSON.parse(body),
       });
+      if (url.pathname.endsWith('/status') && failStatus(url.pathname)) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { code: 'ServiceUnavailable' } }));
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       if (url.pathname === '/oauth/token') {
         res.end(
@@ -70,7 +84,7 @@ function startFakeSmartThings() {
           }),
         );
       } else if (url.pathname === '/devices') {
-        res.end(JSON.stringify(DEVICES_RESPONSE));
+        res.end(JSON.stringify(devices));
       } else if (statuses[url.pathname]) {
         res.end(JSON.stringify(statuses[url.pathname]));
       } else if (req.method === 'POST' && url.pathname.endsWith('/commands')) {
@@ -363,6 +377,67 @@ test('the integration discovers, polls and controls SmartThings devices', async 
     assert.equal(ack.success, false);
     assert.match(ack.error, /not controllable/);
   });
+});
+
+test('a washer is published with the program select, kept when its status read fails', async (t) => {
+  let statusDown = false;
+  const smartthings = await startFakeSmartThings({
+    devices: { items: [WASHER_DEVICE] },
+    statuses: { '/devices/washer-1/status': WASHER_STOPPED_STATUS },
+    failStatus: (path) => statusDown && path === '/devices/washer-1/status',
+  });
+  const gladys = await startFakeGladys();
+  t.after(() => {
+    smartthings.server.close();
+    gladys.server.close();
+  });
+
+  let output = '';
+  const child = spawn(process.execPath, ['index.js'], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      GLADYS_HOST_API_URL: `http://127.0.0.1:${gladys.port}`,
+      GLADYS_INTEGRATION_TOKEN: TOKEN,
+      GLADYS_INTEGRATION_SELECTOR: SELECTOR,
+      SMARTTHINGS_ENDPOINT: `http://127.0.0.1:${smartthings.port}`,
+      LOG_LEVEL: 'debug',
+    },
+  });
+  child.stdout.on('data', (d) => {
+    output += d;
+  });
+  child.stderr.on('data', (d) => {
+    output += d;
+  });
+  t.after(() => child.kill('SIGKILL'));
+
+  const cycleOf = (devices) =>
+    devices[0].features.find((f) => f.external_id.endsWith(':washer-cycle'));
+
+  await waitUntil(
+    () => gladys.state.discoveredDevicePosts.length >= 1,
+    `initial discovery\n${output}`,
+  );
+  const cycle = cycleOf(gladys.state.discoveredDevicePosts.at(-1));
+  assert.ok(cycle, 'the program select was published');
+  assert.equal(cycle.supported_options.length, 22);
+  assert.deepEqual(cycle.supported_options[0], { value: 'Table_02_Course_1C', label: 'Eco 40-60' });
+
+  // The status read now fails (twice, with the retry): the last status read is
+  // reused and the program select is still published.
+  statusDown = true;
+  const before = gladys.state.discoveredDevicePosts.length;
+  gladys.state.ws.send(JSON.stringify({ type: 'external-integration.scan-request', payload: {} }));
+  await waitUntil(
+    () => gladys.state.discoveredDevicePosts.length > before,
+    `scan republish\n${output}`,
+  );
+  const failedReads = smartthings.requests.filter(
+    (r) => r.path === '/devices/washer-1/status',
+  ).length;
+  assert.equal(failedReads, 3, 'one read at connection, two failed reads on the scan');
+  assert.equal(cycleOf(gladys.state.discoveredDevicePosts.at(-1)).supported_options.length, 22);
 });
 
 test('the OAuth2 "Connect" flow stores the tokens and loads the devices', async (t) => {

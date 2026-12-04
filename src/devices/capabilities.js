@@ -142,7 +142,12 @@ export function washerCycleOptions(status) {
     return [];
   }
   const names = WASHER_CYCLE_NAMES[table] || {};
-  const supported = (cycle.supportedCycles && cycle.supportedCycles.value) || [];
+  const supported = [...((cycle.supportedCycles && cycle.supportedCycles.value) || [])];
+  // The cycle in use may be missing from the list (a downloaded program): add
+  // it, so the select can show it.
+  if (currentMatch && currentMatch[1] === table) {
+    supported.push(currentMatch[2]);
+  }
   const seen = new Set();
   const options = [];
   supported.forEach((entry) => {
@@ -160,6 +165,17 @@ export function washerCycleOptions(status) {
 }
 
 /**
+ * The standard washer machine state (run / pause / stop), or undefined.
+ * @param {object} status device status
+ * @returns {string|undefined}
+ */
+function washerMachineState(status) {
+  const main = (status && status.components && status.components[MAIN_COMPONENT]) || {};
+  const standard = main.washerOperatingState;
+  return (standard && standard.machineState && standard.machineState.value) || undefined;
+}
+
+/**
  * Whether a washer cycle is running or paused: the Samsung operatingState
  * (running / paused / ready) when present, else the standard machineState
  * (run / pause / stop). Unknown when neither is reported: considered active,
@@ -174,8 +190,7 @@ function isWasherCycleActive(status) {
   if (operatingState) {
     return operatingState === 'running' || operatingState === 'paused';
   }
-  const standard = main.washerOperatingState;
-  const machineState = standard && standard.machineState && standard.machineState.value;
+  const machineState = washerMachineState(status);
   if (machineState) {
     return machineState === 'run' || machineState === 'pause';
   }
@@ -574,7 +589,12 @@ const FEATURES = [
     type: TEXT.SELECT,
     options: WASHER_JOB_STATES,
     readOnly: true,
-    read: (attr) => toOption(WASHER_JOB_STATES, attr.value),
+    read: (attr) => {
+      if (attr.value === undefined || attr.value === null) {
+        return null;
+      }
+      return toOption(WASHER_JOB_STATES, attr.value) ?? 'unknown';
+    },
   },
   // The washing program. Its options depend on the machine: they are read from
   // the device status (supported cycles + reference table) at discovery.
@@ -640,6 +660,11 @@ const FEATURES = [
     max: REMAINING_TIME_BOUNDS.MAX,
     readOnly: true,
     read: (attr, { now, status }) => {
+      // The completion date does not move while the cycle is paused: no new
+      // value then, Gladys keeps the one published before the pause.
+      if (washerMachineState(status) === 'pause') {
+        return null;
+      }
       const minutes = minutesUntil(attr.value, now);
       return minutes === null || isWasherCycleActive(status) ? minutes : 0;
     },

@@ -113,21 +113,34 @@ function connectToSmartThings() {
  * Load the devices from SmartThings and publish the supported ones as
  * discovered devices.
  */
+// Last status read at discovery, per device whose features depend on the
+// machine itself: reused when a later read fails, so a transient error does not
+// drop those features (the washer program) from the publication.
+const discoveryStatuses = new Map();
+
 /**
  * The status of a device whose features depend on the machine itself (the
- * cycles of a washer are only listed in its status), or undefined. A failure
- * only drops those features: the device is still published.
+ * cycles of a washer are only listed in its status), or undefined. A failed
+ * read is retried once, then the last status read is used: the device is
+ * published in any case, at worst without those features.
  */
 async function statusForDiscovery(device) {
   if (!getCapabilityIds(device).has('samsungce.washerCycle')) {
     return undefined;
   }
-  try {
-    return await smartthings.getDeviceStatus(device.deviceId);
-  } catch (err) {
-    logger.warn(`Could not read the cycles of SmartThings device ${device.deviceId}`, err);
-    return undefined;
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const status = await smartthings.getDeviceStatus(device.deviceId);
+      discoveryStatuses.set(device.deviceId, status);
+      return status;
+    } catch (err) {
+      logger.warn(
+        `Could not read the cycles of SmartThings device ${device.deviceId} (attempt ${attempt}/2)`,
+        err,
+      );
+    }
   }
+  return discoveryStatuses.get(device.deviceId);
 }
 
 async function publishDevices() {

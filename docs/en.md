@@ -133,6 +133,14 @@ update the token: the integration reconnects and refreshes the device list
 automatically. Changing the client id makes the integration forget the tokens
 of the previous app: click **Connect** again.
 
+## Updating the integration
+
+A new version can add features to a device type (for example the washer
+program, machine state and remaining time). Gladys does not add them to a device
+you have already created: open the **Discovery** tab of the integration, where
+the device shows **Update**, and click **Update** to apply the new definition.
+Your device keeps its name, room and history.
+
 ## Troubleshooting
 
 - **"SmartThings is not configured" during discovery** — no account is
@@ -158,6 +166,9 @@ of the previous app: click **Connect** again.
 - **A device shows fewer features than expected** — only the supported
   capabilities of the _main_ component are mapped; capabilities on other
   components are not exposed.
+- **A washer created before this version has no program, machine state or
+  remaining time** — open the **Discovery** tab and click **Update** on it (see
+  "Updating the integration").
 - **The washer refuses to start, pause or stop** — enable **Smart Control**
   (remote control) on the machine: Samsung refuses cloud commands while it is
   off. The "Remote control" feature shows whether it is enabled.

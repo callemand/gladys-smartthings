@@ -116,6 +116,13 @@ export const WASHER_JOB_STATES = [
   { value: 'wrinklePrevent', label: 'Wrinkle prevent' },
   { value: 'freezeProtection', label: 'Freeze protection' },
   { value: 'finish', label: 'Finished' },
+  // AI steps of recent Samsung washers (samsungce.washerOperatingState).
+  { value: 'aIWash', label: 'AI wash' },
+  { value: 'aIRinse', label: 'AI rinse' },
+  { value: 'aISpin', label: 'AI spin' },
+  // Any other value: published as "unknown" rather than leaving the previous
+  // step displayed.
+  { value: 'unknown', label: 'Unknown' },
 ];
 // remoteControlStatus: whether the appliance accepts commands from the cloud.
 export const REMOTE_CONTROL_STATES = [

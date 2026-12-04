@@ -141,6 +141,15 @@ et rafraîchit la liste des appareils automatiquement. Changer de client id fait
 oublier les tokens de l'application précédente : cliquez à nouveau sur
 **Connecter**.
 
+## Mettre à jour l'intégration
+
+Une nouvelle version peut ajouter des fonctionnalités à un type d'appareil (par
+exemple le programme, l'état machine et le temps restant du lave-linge). Gladys
+ne les ajoute pas à un appareil déjà créé : ouvrez l'onglet **Découverte** de
+l'intégration, où l'appareil affiche **Mise à jour**, et cliquez sur **Mettre à
+jour** pour appliquer la nouvelle définition. L'appareil garde son nom, sa pièce
+et son historique.
+
 ## Dépannage
 
 - **« SmartThings is not configured » pendant la découverte** — aucun compte
@@ -168,6 +177,9 @@ oublier les tokens de l'application précédente : cliquez à nouveau sur
 - **Un appareil affiche moins de fonctionnalités que prévu** — seules les
   capabilities prises en charge du composant _main_ sont associées ; les
   capabilities des autres composants ne sont pas exposées.
+- **Un lave-linge créé avant cette version n'a ni programme, ni état machine,
+  ni temps restant** — ouvrez l'onglet **Découverte** et cliquez sur **Mettre à
+  jour** sur l'appareil (voir « Mettre à jour l'intégration »).
 - **Le lave-linge refuse de démarrer, de se mettre en pause ou de s'arrêter** —
   activez le **Smart Control** (contrôle à distance) sur la machine : Samsung
   refuse les commandes du cloud tant qu'il est désactivé. La fonctionnalité
